@@ -1,0 +1,3 @@
+# Downloaded reference data. Not committed: build.py fetches it from NCBI on
+# demand, and it is large. Delete the folder to force a fresh download.
+data/
