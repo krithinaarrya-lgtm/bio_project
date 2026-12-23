@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CRISPR guide RNA explorer - SpCas9</title>
+<style>
+  /* ---------- Plain, dense layout. Nothing here is load-bearing biology. ---------- */
+  :root {
+    --ink: #1b1b1b;
+    --dim: #6b6b6b;
+    --rule: #d8d4cc;
+    --paper: #fbfaf7;
+    --panel: #ffffff;
+    --pam: #ffd166;
+    --guide: #cfe8ff;
+    --cursor: #1b1b1b;
+    --cut: #d1495b;
+    --warn: #8a5a00;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  header {
+    padding: 14px 20px 10px;
+    border-bottom: 1px solid var(--rule);
+  }
+  h1 { font-size: 17px; margin: 0 0 2px; font-weight: 650; }
+  .sub { color: var(--dim); font-size: 12.5px; }
+
+  .banner {
+    background: #fff3cd;
+    border: 1px solid #e0c56b;
+    color: var(--warn);
+    padding: 7px 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    border-radius: 4px;
+    margin-bottom: 12px;
+  }
+
+  main {
+    display: grid;
+    grid-template-columns: minmax(560px, 1fr) 400px;
+    gap: 22px;
+    padding: 16px 20px 40px;
+    align-items: start;
+  }
+
+  /* ---------- Sequence viewer ---------- */
+  #seqview {
+    font: 14px/1.75 ui-monospace, "Cascadia Mono", Consolas, monospace;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 10px 12px;
+    overflow-x: auto;
+    white-space: nowrap;
+    outline: none;
+  }
+  #seqview:focus { border-color: #8aa; }
+  .row { display: block; }
+  .pos {
+    display: inline-block;
+    width: 5ch;
+    text-align: right;
+    margin-right: 1.5ch;
+    color: var(--dim);
+    user-select: none;
+  }
+  .b { cursor: pointer; }
+  .b.guide { background: var(--guide); }
+  .b.pam   { background: var(--pam); }
+  .b.lit   { outline: 2px solid #2d7; outline-offset: -2px; }   /* shortlist hover */
+  .b.cur   { background: var(--cursor); color: #fff; }
+  /* The cut marker is drawn as a line on the LEFT edge of the base that sits
+     just after the cut, i.e. the cut falls in the gap before this base. */
+  .b.cut { box-shadow: inset 2px 0 0 0 var(--cut); }
+
+  /* ---------- Panels ---------- */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+  }
+  .panel h2 {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--dim);
+    margin: 0 0 8px;
+    font-weight: 650;
+  }
+  .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  .big { font-size: 15px; letter-spacing: .04em; }
+  .mm { color: var(--cut); font-weight: 700; }
+  .seedline { color: var(--dim); font-size: 11px; letter-spacing: .04em; }
+  table.parts { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.parts td { padding: 2px 0; vertical-align: top; }
+  table.parts td.n { text-align: right; width: 4ch; font-variant-numeric: tabular-nums; }
+  table.parts td.note { color: var(--dim); font-size: 11.5px; padding-left: 10px; }
+  table.parts tr.total td { border-top: 1px solid var(--rule); font-weight: 700; padding-top: 5px; }
+  .placeholder {
+    font-size: 11.5px;
+    color: var(--warn);
+    background: #fff3cd;
+    border: 1px solid #e0c56b;
+    padding: 5px 7px;
+    border-radius: 3px;
+    margin-top: 8px;
+  }
+  .nopam { color: var(--dim); }
+  .bucket { margin: 7px 0 2px; font-size: 12.5px; font-weight: 650; }
+  .hit { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+  .hit .meta { color: var(--dim); font-size: 11px; font-family: system-ui, sans-serif; }
+  .controls { margin-bottom: 12px; display: flex; gap: 8px; align-items: flex-start; }
+  textarea {
+    flex: 1; height: 54px; font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px; border: 1px solid var(--rule); border-radius: 4px; padding: 6px;
+    resize: vertical;
+  }
+  button {
+    font: inherit; padding: 6px 12px; border: 1px solid var(--rule);
+    background: #fff; border-radius: 4px; cursor: pointer;
+  }
+  button:hover { background: #f0efe9; }
+  #status { margin-top: 10px; font-size: 13px; min-height: 2.6em; }
+  .kbd { font-family: ui-monospace, Consolas, monospace; background: #eee;
+         border: 1px solid var(--rule); border-radius: 3px; padding: 0 4px; font-size: 12px; }
+  ol.shortlist { margin: 8px 0 0; padding-left: 20px; font-size: 12.5px; }
+  ol.shortlist li { margin-bottom: 3px; cursor: default; }
+  ol.shortlist code { font-size: 12px; }
+  footer { padding: 0 20px 28px; color: var(--dim); font-size: 12px; }
+  .ok { color: #1a7a3c; font-weight: 650; }
+  .bad { color: var(--cut); font-weight: 650; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>CRISPR guide RNA explorer &mdash; SpCas9 (NGG)</h1>
+  <div class="sub">
+    Move the cursor with <span class="kbd">&larr;</span> <span class="kbd">&rarr;</span> or click a base.
+    Press <span class="kbd">Enter</span> on a PAM to add that candidate to the shortlist.
+  </div>
+</header>
+
+<main>
+  <!-- ============ LEFT: the sequence itself ============ -->
+  <section>
+    <div class="banner" id="seqBanner">Practice sequence &mdash; not real genomic data</div>
+
+    <div class="controls">
+      <textarea id="pasteBox" spellcheck="false"
+                placeholder="Paste a DNA sequence here (A/C/G/T; anything else is dropped) and press Load"></textarea>
+      <button id="loadBtn">Load</button>
+    </div>
+
+    <div id="seqview" tabindex="0"></div>
+    <div id="status"></div>
+  </section>
+
+  <!-- ============ RIGHT: everything that describes the cursor ============ -->
+  <aside>
+    <div class="panel" id="candidatePanel">
+      <h2>Candidate at cursor</h2>
+      <div id="candidateBody" class="nopam">Move the cursor to a PAM.</div>
+    </div>
+
+    <div class="panel">
+      <h2>Off-targets in the decoy genome</h2>
+      <div id="offBody" class="nopam">&mdash;</div>
+    </div>
+
+    <div class="panel">
+      <h2>Shortlist &mdash; efficiency vs. seed off-targets</h2>
+      <svg id="scatter" width="372" height="236" role="img" aria-label="Scatter plot"></svg>
+      <div id="shortlistBody" class="nopam">Nothing shortlisted yet.</div>
+    </div>
+  </aside>
+</main>
+
+<footer id="footer"></footer>
+
+<script>
+"use strict";
+
+/* ===================================================================
+   1. SEQUENCE HELPERS
+   =================================================================== */
+
+const BASES = ["A", "C", "G", "T"];
+
+function randomSequence(n) {
+  let s = "";
+  for (let i = 0; i < n; i++) s += BASES[(Math.random() * 4) | 0];
+  return s;
+}
+
+const COMPLEMENT = { A: "T", T: "A", C: "G", G: "C" };
+
+// --- REVERSE COMPLEMENT, in plain English -------------------------------
+// DNA has two strands stuck together, and they run in opposite directions.
+// Wherever the strand you wrote down has an A, the other strand has a T;
+// C pairs with G. So to write the other strand you swap every base for its
+// partner. But that alone gives you the partner strand written backwards,
+// because the end that is "the start" (the 5' end) on one strand sits at
+// "the finish" (the 3' end) of the other. So you also read it in reverse.
+// Complement + reverse = reverse complement. Example:
+//   forward strand   5'-A T G C-3'
+//   partner strand   3'-T A C G-5'   (same bases, written under each one)
+//   written 5'->3'   5'-G C A T-3'   <- this is what the function returns.
+// This matters here because a guide RNA that targets the reverse strand is
+// spelled out in the reverse strand's own direction, not in the direction
+// the forward sequence happens to be printed on screen.
+function reverseComplement(s) {
+  let out = "";
+  for (let i = s.length - 1; i >= 0; i--) out += COMPLEMENT[s[i]] || "N";
+  return out;
+}
+
+function cleanSequence(text) {
+  return text.toUpperCase().replace(/[^ACGT]/g, "");
+}
+
+function gcPercent(s) {
+  let gc = 0;
+  for (const c of s) if (c === "G" || c === "C") gc++;
+  return s.length ? (gc * 100) / s.length : 0;
+}
+
+
+/* ===================================================================
+   2. PAM DETECTION AND THE CUT-SITE ARITHMETIC
+   =================================================================== */
+
+const GUIDE_LEN = 20;
+const SEED_LEN = 10;   // the 10 guide bases nearest the PAM
+
+// --- WHY TWO DIFFERENT MOTIFS -------------------------------------------
+// SpCas9 only cuts where it can see 5'-NGG-3' immediately 3' of its target.
+// If that NGG is on the strand we printed, we literally see N,G,G.
+// If the NGG is on the OTHER strand, then on the strand we printed it shows
+// up as the reverse complement of NGG, which is CCN. Same motif, read from
+// the other side. So: NGG at the cursor = forward-strand site,
+// CCN at the cursor = reverse-strand site. The two can never both be true
+// at one position (one needs G at offset +1, the other needs C there).
+function candidateAt(seq, i) {
+  const a = seq[i], b = seq[i + 1], c = seq[i + 2];
+  if (a === undefined || b === undefined || c === undefined) return null;   // PAM would run off the end
+  if (b === "G" && c === "G") return forwardCandidate(seq, i);
+  if (a === "C" && b === "C") return reverseCandidate(seq, i);
+  return null;
+}
+
+function forwardCandidate(seq, p) {
+  // p = index of the first PAM base. The PAM occupies p, p+1, p+2.
+  // The guide is the 20 bases immediately BEFORE the PAM: p-20 .. p-1.
+  // So guide position 1 is at index p-20 and guide position 20 (the base
+  // touching the PAM) is at index p-1.
+  const guideStart = p - GUIDE_LEN;
+  const available = Math.max(0, p);                       // how many bases actually exist before the PAM
+  const from = Math.max(0, guideStart);
+  const guide = seq.slice(from, p);
+
+  // --- CUT SITE, in plain English --------------------------------------
+  // Cas9 makes a blunt double-strand break 3 base pairs away from the PAM,
+  // which lands between guide positions 17 and 18. Guide position 20 is the
+  // base touching the PAM (index p-1), so position 18 is index p-3 and
+  // position 17 is index p-4. The break therefore falls in the gap
+  // immediately before index p-3. We store the index of the base that sits
+  // just after the break, and draw the marker on its left edge.
+  const cutBefore = p - 3;
+
+  return {
+    strand: "+",
+    pamStart: p,
+    pam: seq.slice(p, p + 3),
+    guide: guide,
+    guideFrom: from,                 // leftmost highlighted index, inclusive
+    guideTo: p - 1,                  // rightmost highlighted index, inclusive
+    truncated: available < GUIDE_LEN,
+    cutBefore: (cutBefore >= 0 && cutBefore < seq.length) ? cutBefore : null
+  };
+}
+
+function reverseCandidate(seq, p) {
+  // p = index of the first base of the CCN we see on the printed strand.
+  // Read on the other strand, p+2..p sepll NGG, and the guide is the 20
+  // bases that come AFTER the CCN on the printed strand, indices p+3..p+22,
+  // read as the reverse complement so it is spelled in the reverse strand's
+  // own 5'->3' direction.
+  const to = Math.min(seq.length - 1, p + 3 + GUIDE_LEN - 1);
+  const forwardChunk = seq.slice(p + 3, to + 1);
+  const guide = reverseComplement(forwardChunk);
+
+  // --- CUT SITE ON THE REVERSE STRAND ----------------------------------
+  // Same rule: 3 bp from the PAM, between guide positions 17 and 18. But the
+  // guide runs right-to-left across the printed sequence here: guide
+  // position 20 (PAM-touching) is index p+3, position 18 is index p+5 and
+  // position 17 is index p+6. The break falls in the gap between indices
+  // p+5 and p+6, i.e. immediately before index p+6.
+  const cutBefore = p + 6;
+
+  return {
+    strand: "-",
+    pamStart: p,
+    pam: seq.slice(p, p + 3),
+    guide: guide,
+    guideFrom: p + 3,
+    guideTo: to,
+    truncated: forwardChunk.length < GUIDE_LEN,
+    cutBefore: cutBefore < seq.length ? cutBefore : null
+  };
+}
+
+
+/* ===================================================================
+   3. THE PLACEHOLDER EFFICIENCY RULE
+   This is a made-up arithmetic rule, not a trained predictor.
+   =================================================================== */
+
+function scoreGuide(guide) {
+  const parts = [];
+
+  parts.push({ label: "Baseline", value: 50, note: "every guide starts here" });
+
+  // GC content: scores best between 40% and 60%; outside that, lose a point
+  // for each percentage point of distance from the nearest edge of the window.
+  const gc = gcPercent(guide);
+  let gcValue, gcNote;
+  if (gc >= 40 && gc <= 60) {
+    gcValue = 25;
+    gcNote = gc.toFixed(0) + "% GC, inside the 40-60% window";
+  } else {
+    const distance = gc < 40 ? 40 - gc : gc - 60;
+    gcValue = Math.max(-25, Math.round(25 - distance));
+    gcNote = gc.toFixed(0) + "% GC, " + distance.toFixed(0) + " points outside the window";
+  }
+  parts.push({ label: "GC content", value: gcValue, note: gcNote });
+
+  // Runs of 4 or more identical bases (homopolymers): -15 each.
+  const runs = guide.match(/A{4,}|C{4,}|G{4,}|T{4,}/g) || [];
+  parts.push({
+    label: "Homopolymer runs",
+    value: -15 * runs.length,
+    note: runs.length ? runs.join(", ") : "no run of 4+ identical bases"
+  });
+
+  // A small bonus for G at position 20, the base touching the PAM.
+  const lastIsG = guide.length === GUIDE_LEN && guide[GUIDE_LEN - 1] === "G";
+  parts.push({
+    label: "G at position 20",
+    value: lastIsG ? 5 : 0,
+    note: lastIsG ? "G next to the PAM" : "position 20 is not G"
+  });
+
+  const raw = parts.reduce((sum, p) => sum + p.value, 0);
+  const total = Math.max(0, Math.min(100, raw));
+  return { parts, raw, total, clamped: raw !== total };
+}
+
+
+/* ===================================================================
+   4. THE SYNTHETIC DECOY GENOME
+   =================================================================== */
+
+const GENOME_SIZE = 200000;
+const CODE = { A: 0, C: 1, G: 2, T: 3 };
+
+let genomeString = "";
+let genomeFwd = null;      // Uint8Array of 0..3, for fast comparison
+let plantedCount = 0;
+
+function encode(s) {
+  const a = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) a[i] = CODE[s[i]];
+  return a;
+}
+
+function mutate(guide, nMismatches) {
+  const chars = guide.split("");
+  const picked = new Set();
+  while (picked.size < nMismatches) picked.add((Math.random() * chars.length) | 0);
+  for (const i of picked) {
+    const others = BASES.filter(b => b !== chars[i]);
+    chars[i] = others[(Math.random() * 3) | 0];
+  }
+  return chars.join("");
+}
+
+// Scan the practice sequence ONCE, at load, purely to know which guides exist
+// so we can bury near-matches to them in the decoy genome. This is setup, not
+// a feature: nothing in the UI ever shows this list.
+function collectGuidesForPlanting(seq) {
+  const guides = [];
+  for (let i = 0; i < seq.length; i++) {
+    const c = candidateAt(seq, i);
+    if (c && !c.truncated) guides.push(c.guide);
+  }
+  return guides;
+}
+
+function buildDecoyGenome(practiceSeq) {
+  const chars = randomSequence(GENOME_SIZE).split("");
+  let planted = 0;
+  for (const guide of collectGuidesForPlanting(practiceSeq)) {
+    const howMany = (Math.random() * 5) | 0;              // 0 to 4 near-matches per guide
+    for (let k = 0; k < howMany; k++) {
+      let site = mutate(guide, (Math.random() * 4) | 0);  // 0 to 3 mismatches
+      if (Math.random() < 0.5) site = reverseComplement(site);   // half of them on the other strand
+      const at = (Math.random() * (GENOME_SIZE - GUIDE_LEN)) | 0;
+      for (let j = 0; j < GUIDE_LEN; j++) chars[at + j] = site[j];
+      planted++;
+    }
+  }
+  plantedCount = planted;
+  genomeString = chars.join("");
+  genomeFwd = encode(genomeString);
+}
+
+
+/* ===================================================================
+   5. OFF-TARGET SEARCH
+   Brute force over every position, both strands, with an early bail-out
+   as soon as a window exceeds 3 mismatches. That bail-out is the whole
+   trick: a random 20-mer disagrees within the first few bases almost
+   always, so the inner loop usually runs 2-3 comparisons, not 20.
+   =================================================================== */
+
+const MAX_MISMATCH = 3;
+
+function scanStrand(queryArr, maxMismatch) {
+  const hits = [];
+  const L = queryArr.length;
+  const last = genomeFwd.length - L;
+  for (let p = 0; p <= last; p++) {
+    let mm = 0;
+    let ok = true;
+    for (let k = 0; k < L; k++) {
+      if (genomeFwd[p + k] !== queryArr[k]) {
+        if (++mm > maxMismatch) { ok = false; break; }
+      }
+    }
+    if (ok) hits.push({ p: p, mm: mm });
+  }
+  return hits;
+}
+
+function findOffTargets(guide) {
+  const started = performance.now();
+  const rc = reverseComplement(guide);
+  const results = [];
+
+  // "+" means the guide matches the decoy genome as printed; "-" means it
+  // matches the opposite strand there, so we compare its reverse complement.
+  for (const [strand, query] of [["+", guide], ["-", rc]]) {
+    for (const hit of scanStrand(encode(query), MAX_MISMATCH)) {
+      const raw = genomeString.slice(hit.p, hit.p + guide.length);
+      // Display the site lined up with the guide, so column k of both strings
+      // is guide position k+1 in every case.
+      const aligned = strand === "+" ? raw : reverseComplement(raw);
+      const mismatchAt = [];
+      for (let k = 0; k < guide.length; k++) if (aligned[k] !== guide[k]) mismatchAt.push(k);
+      // Seed = the SEED_LEN guide positions closest to the PAM, which are the
+      // LAST positions of the guide, because the PAM sits at its 3' end.
+      const seedStart = guide.length - SEED_LEN;
+      const seedMismatches = mismatchAt.filter(k => k >= seedStart).length;
+      results.push({
+        pos: hit.p, strand: strand, site: aligned,
+        mismatchAt: mismatchAt,
+        total: mismatchAt.length,
+        seed: seedMismatches,
+        distal: mismatchAt.length - seedMismatches
+      });
+    }
+  }
+  results.sort((a, b) => a.seed - b.seed || a.total - b.total || a.pos - b.pos);
+  return { results: results, ms: performance.now() - started };
+}
+
+
+/* ===================================================================
+   6. STATE
+   =================================================================== */
+
+let seq = "";
+let isPractice = true;
+let cursor = 0;
+let visitedPams = new Set();     // "+:123" style keys, for the counter
+let shortlist = [];              // in the order added; never re-sorted
+let litRange = null;             // range highlighted by hovering a scatter dot
+let baseSpans = [];              // one <span> per base, for cheap re-highlighting
+let lastHighlighted = [];
+
+const el = {
+  seqview: document.getElementById("seqview"),
+  status: document.getElementById("status"),
+  candidateBody: document.getElementById("candidateBody"),
+  offBody: document.getElementById("offBody"),
+  shortlistBody: document.getElementById("shortlistBody"),
+  scatter: document.getElementById("scatter"),
+  banner: document.getElementById("seqBanner"),
+  pasteBox: document.getElementById("pasteBox"),
+  loadBtn: document.getElementById("loadBtn"),
+  footer: document.getElementById("footer")
+};
+
+
+/* ===================================================================
+   7. RENDERING THE SEQUENCE
+   =================================================================== */
+
+const ROW_LEN = 60;
+
+function renderSequence() {
+  el.seqview.textContent = "";
+  baseSpans = new Array(seq.length);
+  const frag = document.createDocumentFragment();
+
+  for (let start = 0; start < seq.length; start += ROW_LEN) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const label = document.createElement("span");
+    label.className = "pos";
+    label.textContent = String(start + 1);        // positions shown 1-based
+    row.appendChild(label);
+
+    for (let i = start; i < Math.min(start + ROW_LEN, seq.length); i++) {
+      const s = document.createElement("span");
+      s.className = "b";
+      s.textContent = seq[i];
+      s.dataset.i = i;
+      baseSpans[i] = s;
+      row.appendChild(s);
+    }
+    frag.appendChild(row);
+  }
+  el.seqview.appendChild(frag);
+}
+
+function clearHighlights() {
+  for (const s of lastHighlighted) s.className = "b";
+  lastHighlighted = [];
+}
+
+function paint(i, cls) {
+  const s = baseSpans[i];
+  if (!s) return;
+  if (!s.className.includes(cls)) s.className += " " + cls;
+  if (!lastHighlighted.includes(s)) lastHighlighted.push(s);
+}
+
+function highlight(cand) {
+  clearHighlights();
+  if (litRange) {
+    for (let i = litRange[0]; i <= litRange[1]; i++) paint(i, "lit");
+  }
+  if (cand) {
+    for (let i = cand.guideFrom; i <= cand.guideTo; i++) paint(i, "guide");
+    for (let i = cand.pamStart; i < cand.pamStart + 3; i++) paint(i, "pam");
+    if (cand.cutBefore !== null) paint(cand.cutBefore, "cut");
+  }
+  paint(cursor, "cur");
+}
+
+
+/* ===================================================================
+   8. RENDERING THE PANELS
+   =================================================================== */
+
+function renderStatus(cand) {
+  const trio = seq.slice(cursor, cursor + 3) || "(end of sequence)";
+  const count = visitedPams.size;
+  const tail = '<div class="sub" style="margin-top:4px">PAMs you have landed on: <strong>' +
+               count + '</strong></div>';
+
+  if (!cand) {
+    el.status.innerHTML =
+      '<span class="nopam">Position <strong>' + (cursor + 1) + '</strong>: ' +
+      'the three bases here read <span class="mono">' + trio + '</span>. ' +
+      'No PAM &mdash; SpCas9 needs <span class="mono">NGG</span> here (forward strand) ' +
+      'or <span class="mono">CCN</span> (reverse strand).</span>' + tail;
+    return;
+  }
+
+  let msg = 'Position <strong>' + (cursor + 1) + '</strong>: <strong>PAM</strong> ' +
+            '<span class="mono">' + cand.pam + '</span> on the <strong>' +
+            (cand.strand === "+" ? "forward" : "reverse") + ' strand</strong>.';
+  if (cand.truncated) {
+    msg += ' <span style="color:var(--warn)">The guide runs off the end of the sequence &mdash; ' +
+           'only ' + cand.guide.length + ' of 20 bases are available.</span>';
+  } else {
+    msg += ' Press <span class="kbd">Enter</span> to shortlist it.';
+  }
+  el.status.innerHTML = msg + tail;
+}
+
+function renderCandidate(cand) {
+  if (!cand) {
+    el.candidateBody.className = "nopam";
+    el.candidateBody.textContent = "No PAM at the cursor.";
+    return;
+  }
+  el.candidateBody.className = "";
+
+  const strandName = cand.strand === "+" ? "forward (+)" : "reverse (\u2212)";
+  let html = '<div class="mono big">' +
+    '<span style="background:var(--guide)">' + (cand.guide || "\u2014") + '</span>' +
+    '<span style="background:var(--pam)">' + cand.pam + '</span></div>' +
+    '<div class="seedline">' +
+      (cand.guide.length === GUIDE_LEN
+        ? "&nbsp;".repeat(0) + "\u2514 positions 1-10 \u2518\u2514 seed, 11-20 \u2518"
+        : "") +
+    '</div>' +
+    '<div style="margin-top:6px;font-size:12.5px">Strand: <strong>' + strandName + '</strong> &middot; ' +
+      'PAM at position <strong>' + (cand.pamStart + 1) + '</strong> &middot; ' +
+      'guide length <strong>' + cand.guide.length + '</strong>';
+
+  if (cand.cutBefore !== null) {
+    html += ' &middot; cut between positions <strong>' + cand.cutBefore + '</strong> and <strong>' +
+            (cand.cutBefore + 1) + '</strong>';
+  }
+  html += '</div>';
+
+  if (cand.truncated) {
+    html += '<div class="placeholder">The guide runs off the end of the sequence. ' +
+            'The PAM is real; the guide is incomplete, so the numbers below are not meaningful.</div>';
+    el.candidateBody.innerHTML = html;
+    return;
+  }
+
+  const score = scoreGuide(cand.guide);
+  html += '<table class="parts" style="margin-top:10px">';
+  for (const p of score.parts) {
+    const sign = p.value > 0 ? "+" : "";
+    html += '<tr><td>' + p.label + '</td><td class="n">' + sign + p.value +
+            '</td><td class="note">' + p.note + '</td></tr>';
+  }
+  html += '<tr class="total"><td>Estimate</td><td class="n">' + score.total + '</td>' +
+          '<td class="note">' + (score.clamped ? "raw total " + score.raw + ", clipped to 0-100" : "out of 100") +
+          '</td></tr></table>';
+  html += '<div class="placeholder">Placeholder rule, not a real prediction. ' +
+          'These numbers are arithmetic on GC content and base runs. ' +
+          'They are not trained on any cutting data and should not be used to pick a guide for an experiment.</div>';
+
+  el.candidateBody.innerHTML = html;
+}
+
+function markMismatches(site, mismatchAt) {
+  const set = new Set(mismatchAt);
+  let out = "";
+  for (let k = 0; k < site.length; k++) {
+    out += set.has(k) ? '<span class="mm">' + site[k] + "</span>" : site[k];
+  }
+  return out;
+}
+
+function renderOffTargets(cand) {
+  if (!cand || cand.truncated) {
+    el.offBody.className = "nopam";
+    el.offBody.textContent = cand
+      ? "The guide is incomplete, so there is nothing to search with."
+      : "\u2014";
+    return;
+  }
+  el.offBody.className = "";
+
+  const { results, ms } = findOffTargets(cand.guide);
+
+  let html = '<div class="sub">Searched ' + GENOME_SIZE.toLocaleString() +
+             ' synthetic bases, both strands, in ' + ms.toFixed(0) + ' ms. ' +
+             results.length + ' site' + (results.length === 1 ? "" : "s") +
+             ' within ' + MAX_MISMATCH + ' mismatches.</div>';
+
+  if (!results.length) {
+    html += '<div class="nopam" style="margin-top:8px">No site within 3 mismatches.</div>';
+    el.offBody.innerHTML = html;
+    return;
+  }
+
+  // Split by how many mismatches fall in the seed: mismatches in the 10 bases
+  // nearest the PAM break the match far more than mismatches at the far end,
+  // so 0 seed mismatches is the row to worry about.
+  for (let s = 0; s <= MAX_MISMATCH; s++) {
+    const group = results.filter(r => r.seed === s);
+    if (!group.length) continue;
+    html += '<div class="bucket">' + s + ' mismatch' + (s === 1 ? "" : "es") +
+            ' in the seed &mdash; ' + group.length + ' site' + (group.length === 1 ? "" : "s") +
+            (s === 0 ? ' <span class="sub">(these are the dangerous ones)</span>' : '') + '</div>';
+    for (const r of group.slice(0, 20)) {
+      html += '<div class="hit">' + markMismatches(r.site, r.mismatchAt) +
+              ' <span class="meta">@' + r.pos.toLocaleString() + ' ' + r.strand +
+              ', ' + r.total + ' mismatch' + (r.total === 1 ? "" : "es") +
+              ' (' + r.seed + ' seed / ' + r.distal + ' distal)</span></div>';
+    }
+    if (group.length > 20) {
+      html += '<div class="sub">\u2026 and ' + (group.length - 20) + ' more.</div>';
+    }
+  }
+  el.offBody.innerHTML = html;
+}
+
+
+/* ===================================================================
+   9. SHORTLIST AND SCATTER PLOT
+   =================================================================== */
+
+function addToShortlist(cand) {
+  if (!cand || cand.truncated) return;
+  const key = cand.strand + ":" + cand.pamStart;
+  if (shortlist.some(e => e.key === key)) return;
+  const score = scoreGuide(cand.guide);
+  const off = findOffTargets(cand.guide);
+  shortlist.push({
+    key: key,
+    guide: cand.guide,
+    pam: cand.pam,
+    strand: cand.strand,
+    pamStart: cand.pamStart,
+    range: [cand.guideFrom, cand.guideTo],
+    efficiency: score.total,
+    seedOff: off.results.filter(r => r.seed === 0).length,
+    totalOff: off.results.length
+  });
+  renderShortlist();
+}
+
+function renderShortlist() {
+  // Deliberately in the order they were added. No combined score, no ranking.
+  if (!shortlist.length) {
+    el.shortlistBody.className = "nopam";
+    el.shortlistBody.textContent = "Nothing shortlisted yet.";
+    el.scatter.innerHTML = "";
+    renderScatter();
+    return;
+  }
+  el.shortlistBody.className = "";
+  let html = '<ol class="shortlist">';
+  shortlist.forEach((e, idx) => {
+    html += '<li data-idx="' + idx + '"><code>' + e.guide + '</code> ' +
+            '<span class="sub">' + e.strand + ' @' + (e.pamStart + 1) +
+            ' &middot; est ' + e.efficiency +
+            ' &middot; ' + e.seedOff + ' clean-seed off-target' + (e.seedOff === 1 ? "" : "s") +
+            '</span></li>';
+  });
+  html += "</ol>";
+  html += '<div class="sub" style="margin-top:6px">Listed in the order you added them. ' +
+          'Not ranked &mdash; the choice between cutting well and cutting cleanly is yours.</div>';
+  el.shortlistBody.innerHTML = html;
+  renderScatter();
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+function svgEl(name, attrs) {
+  const n = document.createElementNS(SVG_NS, name);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  return n;
+}
+
+function renderScatter() {
+  const W = 372, H = 236, L = 40, R = 12, T = 12, B = 34;
+  const plotW = W - L - R, plotH = H - T - B;
+  el.scatter.innerHTML = "";
+
+  const maxY = Math.max(4, ...shortlist.map(e => e.seedOff));
+  const xOf = v => L + (v / 100) * plotW;
+  const yOf = v => T + plotH - (v / maxY) * plotH;
+
+  // axes
+  el.scatter.appendChild(svgEl("line", { x1: L, y1: T + plotH, x2: L + plotW, y2: T + plotH, stroke: "#bbb" }));
+  el.scatter.appendChild(svgEl("line", { x1: L, y1: T, x2: L, y2: T + plotH, stroke: "#bbb" }));
+
+  for (const v of [0, 25, 50, 75, 100]) {
+    const t = svgEl("text", { x: xOf(v), y: T + plotH + 14, "text-anchor": "middle",
+                              "font-size": 10, fill: "#6b6b6b" });
+    t.textContent = v;
+    el.scatter.appendChild(t);
+  }
+  for (let v = 0; v <= maxY; v += Math.max(1, Math.ceil(maxY / 4))) {
+    const t = svgEl("text", { x: L - 6, y: yOf(v) + 3, "text-anchor": "end",
+                              "font-size": 10, fill: "#6b6b6b" });
+    t.textContent = v;
+    el.scatter.appendChild(t);
+  }
+  const xl = svgEl("text", { x: L + plotW / 2, y: H - 4, "text-anchor": "middle",
+                             "font-size": 10.5, fill: "#6b6b6b" });
+  xl.textContent = "efficiency estimate (placeholder)";
+  el.scatter.appendChild(xl);
+  const yl = svgEl("text", { x: 12, y: T + plotH / 2, "text-anchor": "middle",
+                             "font-size": 10.5, fill: "#6b6b6b",
+                             transform: "rotate(-90 12 " + (T + plotH / 2) + ")" });
+  yl.textContent = "off-targets with a clean seed";
+  el.scatter.appendChild(yl);
+
+  shortlist.forEach((e, idx) => {
+    const c = svgEl("circle", {
+      cx: xOf(e.efficiency), cy: yOf(e.seedOff), r: 5,
+      fill: "#3b7ea1", "fill-opacity": 0.75, stroke: "#17455c", "stroke-width": 1
+    });
+    c.style.cursor = "pointer";
+    const title = svgEl("title");
+    title.textContent = e.guide + " " + e.pam + " (" + e.strand + ") @" + (e.pamStart + 1) +
+                        " \u2014 estimate " + e.efficiency + ", " + e.seedOff +
+                        " off-targets with no seed mismatch";
+    c.appendChild(title);
+    c.addEventListener("mouseenter", () => { litRange = e.range; c.setAttribute("r", 7); refresh(); });
+    c.addEventListener("mouseleave", () => { litRange = null; c.setAttribute("r", 5); refresh(); });
+    el.scatter.appendChild(c);
+  });
+}
+
+
+/* ===================================================================
+   10. EVENTS AND WIRING
+   =================================================================== */
+
+function refresh() {
+  const cand = candidateAt(seq, cursor);
+  highlight(cand);
+  renderStatus(cand);
+}
+
+function moveTo(i, fullUpdate) {
+  cursor = Math.max(0, Math.min(seq.length - 1, i));
+  const cand = candidateAt(seq, cursor);
+  if (cand) visitedPams.add(cand.strand + ":" + cand.pamStart);
+  highlight(cand);
+  renderStatus(cand);
+  if (fullUpdate !== false) {
+    renderCandidate(cand);
+    renderOffTargets(cand);
+  }
+  const span = baseSpans[cursor];
+  if (span) span.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.target === el.pasteBox) return;
+  if (ev.key === "ArrowLeft")       { ev.preventDefault(); moveTo(cursor - 1); }
+  else if (ev.key === "ArrowRight") { ev.preventDefault(); moveTo(cursor + 1); }
+  else if (ev.key === "Enter")      { ev.preventDefault(); addToShortlist(candidateAt(seq, cursor)); }
+});
+
+el.seqview.addEventListener("click", (ev) => {
+  const i = ev.target && ev.target.dataset && ev.target.dataset.i;
+  if (i !== undefined) moveTo(Number(i));
+});
+
+el.loadBtn.addEventListener("click", () => {
+  const cleaned = cleanSequence(el.pasteBox.value);
+  if (cleaned.length < 3) {
+    el.status.innerHTML = '<span class="bad">That did not contain at least 3 A/C/G/T bases.</span>';
+    return;
+  }
+  loadSequence(cleaned, false);
+});
+
+function loadSequence(newSeq, practice) {
+  seq = newSeq;
+  isPractice = practice;
+  cursor = 0;
+  visitedPams = new Set();
+  shortlist = [];
+  litRange = null;
+  el.banner.innerHTML = practice
+    ? "Practice sequence &mdash; not real genomic data"
+    : "Pasted sequence, " + seq.length + " bases &mdash; " + seq.length +
+      " A/C/G/T bases kept, everything else dropped";
+  renderSequence();
+  renderShortlist();
+  moveTo(0);
+}
+
+
+/* ===================================================================
+   11. SELF-TEST
+   The sequence below must yield forward PAMs at 8, 19, 25 and reverse
+   PAMs at 5, 17, 30 (1-based), and nothing else.
+   =================================================================== */
+
+function runSelfTest() {
+  const test = "TTGACCATGGACTTAGCCAGGTTCAGGATCCGA";
+  const fwd = [], rev = [];
+  for (let i = 0; i < test.length; i++) {
+    const c = candidateAt(test, i);
+    if (!c) continue;
+    (c.strand === "+" ? fwd : rev).push(i + 1);
+  }
+  const want = { fwd: [8, 19, 25], rev: [5, 17, 30] };
+  const same = (a, b) => a.length === b.length && a.every((v, k) => v === b[k]);
+  const pass = same(fwd, want.fwd) && same(rev, want.rev);
+  el.footer.innerHTML =
+    '<strong>Decoy genome:</strong> ' + GENOME_SIZE.toLocaleString() +
+    ' randomly generated bases &mdash; synthetic, not a real genome &mdash; with ' +
+    plantedCount + ' deliberate near-matches buried in it so the off-target search finds something.' +
+    '<br><strong>Self-test</strong> on TTGACCATGGACTTAGCCAGGTTCAGGATCCGA: ' +
+    'forward PAMs at [' + fwd.join(", ") + '], reverse PAMs at [' + rev.join(", ") + '] &mdash; ' +
+    (pass ? '<span class="ok">PASS</span>' : '<span class="bad">FAIL</span>') +
+    ' (expected forward [8, 19, 25], reverse [5, 17, 30]).';
+  return pass;
+}
+
+
+/* ===================================================================
+   12. START
+   =================================================================== */
+
+const PRACTICE = (function () {
+  // Generated once, right here, so the file is self-contained and offline.
+  return randomSequence(600);
+})();
+
+buildDecoyGenome(PRACTICE);
+loadSequence(PRACTICE, true);
+runSelfTest();
+el.seqview.focus();
+</script>
+</body>
+</html>
