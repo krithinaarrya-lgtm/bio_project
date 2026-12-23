@@ -1,0 +1,26 @@
+# Repository-wide ignores. Individual projects may add their own .gitignore
+# for data caches specific to them; this file covers the things that should
+# never be committed from anywhere in the repo.
+
+# Virtual environments. Rebuild them from each project's requirements.txt
+# instead: they hold thousands of platform-specific files and are not portable.
+.venv/
+venv/
+env/
+ENV/
+
+# Python build and cache artefacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+
+# Editor and IDE settings
+.vscode/
+.idea/
+*.code-workspace
+
+# OS clutter
+Thumbs.db
+Desktop.ini
+.DS_Store

@@ -1,0 +1,23 @@
+# Line endings, settled once for the whole repository.
+#
+# Git is configured with core.autocrlf=true on this machine, which checks text
+# files out with Windows CRLF endings. That quietly breaks the generated page:
+# build.py writes it with LF, so on a fresh clone the file would arrive as CRLF
+# and then look "modified" the moment anyone rebuilt it, forever. Pinning the
+# working tree to LF keeps what Git checks out identical to what the build
+# writes, on every machine.
+* text=auto eol=lf
+
+# Binary files: never convert anything inside them. These rules come after the
+# line above on purpose, because for .gitattributes the last matching rule wins.
+*.png binary
+*.jpg binary
+*.gz  binary
+*.zip binary
+*.whl binary
+*.pyd binary
+
+# The built page carries the whole genome on a single 1.5-million-character
+# line. A textual diff of it is unreadable and slow, and it is generated from
+# src/ anyway, so mark it as such: GitHub collapses it and Git stops diffing it.
+ecoli_guides/ecoli-guides.html -diff linguist-generated=true
