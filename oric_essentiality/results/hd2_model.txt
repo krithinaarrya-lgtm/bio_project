@@ -1,0 +1,118 @@
+H-D2: essentiality versus distance from oriC
+================================================================
+
+genes with a usable call     4121
+  essential                  286 (6.9%)
+  dropped, no clean GC3      0
+
+Model: essential ~ norm_oric_distance + log10(length) + gc3
+norm_oric_distance: 0 = at oriC, 1 = antipodal terminus
+
+----------------------------------------------------------------
+PRIMARY
+----------------------------------------------------------------
+
+All protein-coding genes
+  n = 4121, essential = 286 (6.9%)
+  beta(distance)      -1.3985  (SE 0.2236)
+  95% CI              [-1.8368, -0.9602]
+  p                   4.01e-10
+  OR per +10% outward 0.8695
+  OR oriC -> terminus 0.2470
+  pseudo R-squared    0.0250
+
+  full coefficient table:
+
+                         Coef.  Std.Err.  ...    [0.025    0.975]
+  const              -3.778701  0.701648  ... -5.153906 -2.403497
+  norm_oric_distance -1.398519  0.223628  ... -1.836822 -0.960216
+  log10_length        0.671063  0.228293  ...  0.223618  1.118509
+  gc3                -0.235366  0.788305  ... -1.780415  1.309684
+  
+  [4 rows x 6 columns]
+
+----------------------------------------------------------------
+CONTROLS
+----------------------------------------------------------------
+
+1. Ribosomal proteins excluded
+  n = 4067, essential = 245 (6.0%)
+  beta(distance)      -0.9799  (SE 0.2386)
+  95% CI              [-1.4476, -0.5123]
+  p                   4.01e-05
+  OR per +10% outward 0.9067
+  OR oriC -> terminus 0.3753
+  pseudo R-squared    0.0320
+
+   (removed 54 r-protein genes, 41 of them essential)
+
+2. Label permutation
+   permutations            500
+   observed beta           -1.3985
+   null beta mean (SD)     -0.0020 (0.2206)
+   |null| >= |observed|    0
+   empirical p             0.001996
+
+3. Replichore +1 only (clockwise)
+  n = 2023, essential = 142 (7.0%)
+  beta(distance)      -0.7592  (SE 0.3158)
+  95% CI              [-1.3781, -0.1403]
+  p                   0.0162
+  OR per +10% outward 0.9269
+  OR oriC -> terminus 0.4680
+  pseudo R-squared    0.0200
+
+3. Replichore -1 only (counter-clockwise)
+  n = 2098, essential = 144 (6.9%)
+  beta(distance)      -2.0405  (SE 0.3252)
+  95% CI              [-2.6779, -1.4031]
+  p                   3.51e-10
+  OR per +10% outward 0.8154
+  OR oriC -> terminus 0.1300
+  pseudo R-squared    0.0420
+
+----------------------------------------------------------------
+BINNED ESSENTIALITY RATE (Wilson 95% CI)
+----------------------------------------------------------------
+
+  0.0-0.1   n= 395  essential= 25   6.33%   [4.32%, 9.18%]
+  0.1-0.2   n= 384  essential= 29   7.55%   [5.31%, 10.64%]
+  0.2-0.3   n= 422  essential= 61  14.45%   [11.42%, 18.13%]
+  0.3-0.4   n= 397  essential= 58  14.61%   [11.47%, 18.42%]
+  0.4-0.5   n= 418  essential= 19   4.55%   [2.93%, 6.99%]
+  0.5-0.6   n= 416  essential= 30   7.21%   [5.10%, 10.11%]
+  0.6-0.7   n= 403  essential= 12   2.98%   [1.71%, 5.13%]
+  0.7-0.8   n= 408  essential= 17   4.17%   [2.62%, 6.57%]
+  0.8-0.9   n= 449  essential= 27   6.01%   [4.17%, 8.61%]
+  0.9-1.0   n= 429  essential=  8   1.86%   [0.95%, 3.64%]
+
+----------------------------------------------------------------
+SHAPE: IS THE TREND MONOTONE?
+----------------------------------------------------------------
+
+  linear     log-likelihood  -1012.9025   AIC   2033.805
+  quadratic  log-likelihood  -1006.2894   AIC   2022.579
+  cubic      log-likelihood  -1004.4206   AIC   2020.841
+
+  LR test quadratic vs linear: chi2 = 13.226, df = 1, p = 0.0002761  (significant)
+  LR test cubic vs quadratic: chi2 = 3.738, df = 1, p = 0.0532  (not significant)
+
+  The binned rates peak at 0.2-0.4 rather than at oriC itself, so a
+  straight line is a questionable summary. If the higher-order terms
+  are significant, the linear beta describes an overall gradient, NOT
+  a monotone decline, and must not be reported as the latter.
+
+
+----------------------------------------------------------------
+INTERPRETATION
+----------------------------------------------------------------
+
+A negative beta(distance) supports H-D2: essentiality declines moving
+from oriC toward the terminus. The hypothesis is NOT supported if the
+coefficient is indistinguishable from zero, if it survives only with
+ribosomal proteins included, or if it appears on one replichore only.
+
+This is an association in a single strain under the conditions PEC's
+source experiments used. Gene dosage is one candidate explanation among
+several; essential genes also cluster near oriC for reasons of operon
+organisation and expression level, which this design cannot separate.

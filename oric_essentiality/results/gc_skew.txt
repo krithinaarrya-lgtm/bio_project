@@ -1,0 +1,16 @@
+accession                NC_000913.3
+genome length            4,641,652 bp
+window size              10,000 bp
+
+annotated oriC midpoint  3,925,859
+GC-skew origin estimate  3,925,000
+  discrepancy            859 bp
+  within 20,000 bp tolerance   PASS
+
+published dif site       1,588,774
+GC-skew terminus est.    1,545,000
+  discrepancy            43,774 bp
+
+Note: the terminus estimate is expected to be looser than the origin
+estimate. The replication terminus is a broad trap region bounded by Ter
+sites, not a single point, so agreement to within tens of kb is normal.

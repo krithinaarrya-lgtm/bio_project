@@ -1,0 +1,10 @@
+# Virtual environment — rebuild from requirements.txt
+.venv/
+
+# Downloaded source data — reproducible from the pinned accessions in README.md
+data/raw/
+
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/

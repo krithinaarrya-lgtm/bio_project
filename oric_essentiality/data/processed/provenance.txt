@@ -1,0 +1,9 @@
+accession	NC_000913.3
+genome_length_bp	4641652
+oric_start	3925744
+oric_end	3925975
+oric_midpoint	3925859
+protein_coding_genes	4290
+pec_matched	4124
+pec_unmatched	166
+analysable_genes	4121
