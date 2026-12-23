@@ -13,6 +13,16 @@
     --panel: #ffffff;
     --pam: #ffd166;
     --guide: #cfe8ff;
+    --pam-pale: #fff1cf;
+    --guide-pale: #ecf5fd;
+    /* The two strands get their own ink colour and their own paper tint, so
+       you can tell at a glance which row you are reading. */
+    --ink-upper: #1b1b1b;
+    --ink-lower: #2f6b70;
+    --band-upper: #ffffff;
+    --band-lower: #f2f6f6;
+    --bar-upper: #1b1b1b;
+    --bar-lower: #2f6b70;
     --cursor: #1b1b1b;
     --cut: #d1495b;
     --warn: #8a5a00;
@@ -62,7 +72,11 @@
     outline: none;
   }
   #seqview:focus { border-color: #8aa; }
-  .row { display: block; }
+  /* Each row is a duplex: the printed strand, then its complement underneath. */
+  .row { display: block; margin-bottom: 14px; }
+  .line { display: block; padding: 1px 4px 1px 0; }
+  .line.upper { background: var(--band-upper); border-left: 3px solid var(--bar-upper); }
+  .line.lower { background: var(--band-lower); border-left: 3px solid var(--bar-lower); }
   .pos {
     display: inline-block;
     width: 5ch;
@@ -71,14 +85,61 @@
     color: var(--dim);
     user-select: none;
   }
+  /* The 5' / 3' direction labels at each end of each strand. */
+  .end {
+    display: inline-block;
+    width: 3ch;
+    color: var(--dim);
+    user-select: none;
+    font-weight: 700;
+  }
+  .end.right { text-align: right; margin-left: 0; }
+  .end.upper { color: var(--ink-upper); }
+  .end.lower { color: var(--ink-lower); }
+  /* The strand's name, in the left margin of the lower row. It must have the
+     SAME monospace font and size as .pos, because both are sized in ch units
+     and ch is measured in the element's own font: a different font here would
+     make the lower row's bases drift out of alignment with the upper row's.
+     "lower" is exactly 5 characters, so it fills the 5ch width precisely. */
+  .strandtag {
+    display: inline-block;
+    width: 5ch;
+    margin-right: 1.5ch;
+    text-align: right;
+    color: var(--ink-lower);
+    user-select: none;
+  }
   .b { cursor: pointer; }
+  /* Declared BEFORE .b.cur on purpose: same specificity, so the cursor's
+     white-on-black still wins on source order. */
+  .b.upper { color: var(--ink-upper); }
+  /* Colour only, never weight: a synthesised bold can widen glyphs in some
+     renderers, which would drift this row out of alignment with the one above. */
+  .b.lower { color: var(--ink-lower); }
   .b.guide { background: var(--guide); }
   .b.pam   { background: var(--pam); }
+  /* Pale versions: this column is part of the feature, but the feature itself
+     lies on the OTHER strand. Shown so the register is visible. */
+  .b.guide-w { background: var(--guide-pale); }
+  .b.pam-w   { background: var(--pam-pale); }
   .b.lit   { outline: 2px solid #2d7; outline-offset: -2px; }   /* shortlist hover */
   .b.cur   { background: var(--cursor); color: #fff; }
+  .b.col   { box-shadow: inset 0 -2px 0 0 var(--cursor); }      /* cursor's column, lower strand */
   /* The cut marker is drawn as a line on the LEFT edge of the base that sits
      just after the cut, i.e. the cut falls in the gap before this base. */
   .b.cut { box-shadow: inset 2px 0 0 0 var(--cut); }
+  /* A base can be both the cut edge and the cursor's column; box-shadow does
+     not stack across rules, so the combination gets its own rule. */
+  .b.cut.col { box-shadow: inset 2px 0 0 0 var(--cut), inset 0 -2px 0 0 var(--cursor); }
+  .duplex { font-family: ui-monospace, Consolas, monospace; font-size: 13.5px;
+            letter-spacing: .04em; line-height: 1.5; white-space: pre; }
+  .duplex .lbl { color: var(--dim); font-weight: 700; font-size: 11px; }
+  .duplex .b { cursor: default; }
+  .duplex .dline { display: inline-block; }
+  .duplex .dline.upper { background: var(--band-upper); }
+  .duplex .dline.lower { background: var(--band-lower); }
+  .duplex .dline.lower .lbl { color: var(--ink-lower); }
+  .seed { border-bottom: 2px solid #3b7ea1; }
 
   /* ---------- Panels ---------- */
   .panel {
@@ -99,7 +160,6 @@
   .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
   .big { font-size: 15px; letter-spacing: .04em; }
   .mm { color: var(--cut); font-weight: 700; }
-  .seedline { color: var(--dim); font-size: 11px; letter-spacing: .04em; }
   table.parts { width: 100%; border-collapse: collapse; font-size: 13px; }
   table.parts td { padding: 2px 0; vertical-align: top; }
   table.parts td.n { text-align: right; width: 4ch; font-variant-numeric: tabular-nums; }
@@ -145,8 +205,11 @@
 <header>
   <h1>CRISPR guide RNA explorer &mdash; SpCas9 (NGG)</h1>
   <div class="sub">
-    Move the cursor with <span class="kbd">&larr;</span> <span class="kbd">&rarr;</span> or click a base.
+    Move the cursor with <span class="kbd">&larr;</span> <span class="kbd">&rarr;</span> or click a base on either strand.
     Press <span class="kbd">Enter</span> on a PAM to add that candidate to the shortlist.
+    Both strands are shown, paired base under base:
+    <span style="color:var(--ink-upper);font-weight:700">upper in black, 5'&rarr;3'</span> &middot;
+    <span style="color:var(--ink-lower);font-weight:700;background:var(--band-lower)">&nbsp;lower in teal, 3'&rarr;5'&nbsp;</span>
   </div>
 </header>
 
@@ -495,7 +558,8 @@ let cursor = 0;
 let visitedPams = new Set();     // "+:123" style keys, for the counter
 let shortlist = [];              // in the order added; never re-sorted
 let litRange = null;             // range highlighted by hovering a scatter dot
-let baseSpans = [];              // one <span> per base, for cheap re-highlighting
+let topSpans = [];               // one <span> per column, upper strand (5'->3')
+let botSpans = [];               // one <span> per column, lower strand (3'->5')
 let lastHighlighted = [];
 
 const el = {
@@ -518,55 +582,131 @@ const el = {
 
 const ROW_LEN = 60;
 
+// --- WHY THE LOWER STRAND IS LABELLED 3'->5' ---------------------------
+// The lower strand here is not a separate sequence; it is the partner of the
+// strand above it, drawn with each base sitting directly under the base it
+// pairs with. Because the two strands of a DNA duplex run in opposite
+// directions, pairing them up column by column forces the lower one to be
+// printed backwards relative to its own reading direction. So left-to-right
+// across the screen is 5'->3' on the top strand and 3'->5' on the bottom one.
+// The bottom strand is therefore just the complement of the top (A under T,
+// C under G) with no reversing: the reversing is already done for us by the
+// fact that we are reading it right-to-left.
+
 function renderSequence() {
   el.seqview.textContent = "";
-  baseSpans = new Array(seq.length);
+  topSpans = new Array(seq.length);
+  botSpans = new Array(seq.length);
   const frag = document.createDocumentFragment();
 
   for (let start = 0; start < seq.length; start += ROW_LEN) {
+    const stop = Math.min(start + ROW_LEN, seq.length);
     const row = document.createElement("div");
     row.className = "row";
+
+    // --- upper strand: dark ink, white band, read 5' -> 3' left to right ---
+    const top = document.createElement("div");
+    top.className = "line upper";
     const label = document.createElement("span");
     label.className = "pos";
     label.textContent = String(start + 1);        // positions shown 1-based
-    row.appendChild(label);
-
-    for (let i = start; i < Math.min(start + ROW_LEN, seq.length); i++) {
-      const s = document.createElement("span");
-      s.className = "b";
-      s.textContent = seq[i];
-      s.dataset.i = i;
-      baseSpans[i] = s;
-      row.appendChild(s);
+    top.appendChild(label);
+    top.appendChild(endLabel("5'", false, "upper"));
+    for (let i = start; i < stop; i++) {
+      topSpans[i] = baseSpan(seq[i], i, "upper");
+      top.appendChild(topSpans[i]);
     }
+    top.appendChild(endLabel("3'", true, "upper"));
+    row.appendChild(top);
+
+    // --- lower strand: teal ink, tinted band, read 3' -> 5' left to right ---
+    const bot = document.createElement("div");
+    bot.className = "line lower";
+    const tag = document.createElement("span");
+    tag.className = "strandtag";                   // also keeps the columns aligned
+    tag.textContent = "lower";
+    bot.appendChild(tag);
+    bot.appendChild(endLabel("3'", false, "lower"));
+    for (let i = start; i < stop; i++) {
+      botSpans[i] = baseSpan(COMPLEMENT[seq[i]] || "N", i, "lower");
+      bot.appendChild(botSpans[i]);
+    }
+    bot.appendChild(endLabel("5'", true, "lower"));
+    row.appendChild(bot);
+
     frag.appendChild(row);
   }
   el.seqview.appendChild(frag);
 }
 
+function baseSpan(letter, i, which) {
+  const s = document.createElement("span");
+  s.className = "b " + which;      // "upper" or "lower" carries the strand's ink colour
+  s.textContent = letter;
+  s.dataset.i = i;                 // clicking either strand moves to that column
+  s.dataset.strand = which;        // remembered so highlights can be reset cleanly
+  return s;
+}
+
+function endLabel(text, right, which) {
+  const s = document.createElement("span");
+  s.className = "end " + which + (right ? " right" : "");
+  s.textContent = text;
+  return s;
+}
+
 function clearHighlights() {
-  for (const s of lastHighlighted) s.className = "b";
+  // Strip every highlight but keep the span's own strand class, which is what
+  // gives it its ink colour.
+  for (const s of lastHighlighted) s.className = "b " + s.dataset.strand;
   lastHighlighted = [];
 }
 
-function paint(i, cls) {
-  const s = baseSpans[i];
-  if (!s) return;
-  if (!s.className.includes(cls)) s.className += " " + cls;
-  if (!lastHighlighted.includes(s)) lastHighlighted.push(s);
+function paint(span, cls) {
+  if (!span) return;
+  if (!span.className.split(" ").includes(cls)) span.className += " " + cls;
+  if (!lastHighlighted.includes(span)) lastHighlighted.push(span);
 }
 
 function highlight(cand) {
   clearHighlights();
+
   if (litRange) {
-    for (let i = litRange[0]; i <= litRange[1]; i++) paint(i, "lit");
+    for (let i = litRange[0]; i <= litRange[1]; i++) {
+      paint(topSpans[i], "lit");
+      paint(botSpans[i], "lit");
+    }
   }
+
   if (cand) {
-    for (let i = cand.guideFrom; i <= cand.guideTo; i++) paint(i, "guide");
-    for (let i = cand.pamStart; i < cand.pamStart + 3; i++) paint(i, "pam");
-    if (cand.cutBefore !== null) paint(cand.cutBefore, "cut");
+    // A forward-strand site has its PAM and guide on the upper strand; a
+    // reverse-strand site has them on the lower one. Colour the strand the
+    // feature is really on, and tint the facing column pale so the register
+    // between the two strands stays visible.
+    const onTop = cand.strand === "+";
+    const strong = onTop ? topSpans : botSpans;
+    const weak   = onTop ? botSpans : topSpans;
+
+    for (let i = cand.guideFrom; i <= cand.guideTo; i++) {
+      paint(strong[i], "guide");
+      paint(weak[i], "guide-w");
+    }
+    for (let i = cand.pamStart; i < cand.pamStart + 3; i++) {
+      paint(strong[i], "pam");
+      paint(weak[i], "pam-w");
+    }
+    // Cas9 leaves a blunt double-strand break, so the cut falls in the same
+    // column gap on both strands and the marker is drawn on both rows.
+    if (cand.cutBefore !== null) {
+      paint(topSpans[cand.cutBefore], "cut");
+      paint(botSpans[cand.cutBefore], "cut");
+    }
   }
-  paint(cursor, "cur");
+
+  // The cursor is one column. It is drawn solid on the upper strand, because
+  // positions are numbered along that strand, and underlined on the lower one.
+  paint(topSpans[cursor], "cur");
+  paint(botSpans[cursor], "col");
 }
 
 
@@ -581,11 +721,14 @@ function renderStatus(cand) {
                count + '</strong></div>';
 
   if (!cand) {
+    // Show what BOTH strands read here, each in its own 5'->3' direction, so
+    // it is visible that neither of them spells NGG.
+    const lower = trio.length === 3 ? reverseComplement(trio) : "\u2014";
     el.status.innerHTML =
       '<span class="nopam">Position <strong>' + (cursor + 1) + '</strong>: ' +
-      'the three bases here read <span class="mono">' + trio + '</span>. ' +
-      'No PAM &mdash; SpCas9 needs <span class="mono">NGG</span> here (forward strand) ' +
-      'or <span class="mono">CCN</span> (reverse strand).</span>' + tail;
+      'reading 5\'&rarr;3\', the upper strand has <span class="mono">' + trio + '</span> ' +
+      'and the lower strand has <span class="mono">' + lower + '</span>. ' +
+      'No PAM &mdash; neither one is <span class="mono">NGG</span>.</span>' + tail;
     return;
   }
 
@@ -601,6 +744,33 @@ function renderStatus(cand) {
   el.status.innerHTML = msg + tail;
 }
 
+// Draws the candidate's window as a duplex, in the same orientation as the
+// main view: upper strand 5'->3', lower strand its complement read 3'->5'.
+function duplexBlock(cand) {
+  const from = Math.min(cand.guideFrom, cand.pamStart);
+  const to = Math.max(cand.guideTo, cand.pamStart + 2);
+  const onTop = cand.strand === "+";
+  let topHtml = "", botHtml = "";
+
+  for (let i = from; i <= to; i++) {
+    if (i < 0 || i >= seq.length) continue;
+    const isPam = i >= cand.pamStart && i < cand.pamStart + 3;
+    const strong = isPam ? "pam" : "guide";
+    const weak = isPam ? "pam-w" : "guide-w";
+    const cut = cand.cutBefore === i ? " cut" : "";
+    topHtml += '<span class="b upper ' + (onTop ? strong : weak) + cut + '">' + seq[i] + "</span>";
+    botHtml += '<span class="b lower ' + (onTop ? weak : strong) + cut + '">' +
+               (COMPLEMENT[seq[i]] || "N") + "</span>";
+  }
+
+  return '<div class="duplex">' +
+    '<span class="dline upper"><span class="lbl">5\'-</span>' + topHtml +
+      '<span class="lbl">-3\' upper</span></span>\n' +
+    '<span class="dline lower"><span class="lbl">3\'-</span>' + botHtml +
+      '<span class="lbl">-5\' lower</span></span>' +
+    "</div>";
+}
+
 function renderCandidate(cand) {
   if (!cand) {
     el.candidateBody.className = "nopam";
@@ -609,16 +779,31 @@ function renderCandidate(cand) {
   }
   el.candidateBody.className = "";
 
-  const strandName = cand.strand === "+" ? "forward (+)" : "reverse (\u2212)";
-  let html = '<div class="mono big">' +
-    '<span style="background:var(--guide)">' + (cand.guide || "\u2014") + '</span>' +
-    '<span style="background:var(--pam)">' + cand.pam + '</span></div>' +
-    '<div class="seedline">' +
-      (cand.guide.length === GUIDE_LEN
-        ? "&nbsp;".repeat(0) + "\u2514 positions 1-10 \u2518\u2514 seed, 11-20 \u2518"
-        : "") +
-    '</div>' +
-    '<div style="margin-top:6px;font-size:12.5px">Strand: <strong>' + strandName + '</strong> &middot; ' +
+  const strandName = cand.strand === "+" ? "forward / upper (+)" : "reverse / lower (\u2212)";
+
+  // Both strands of just this candidate's window, in the same left-to-right
+  // orientation as the main sequence view.
+  let html = duplexBlock(cand);
+
+  // The guide itself, spelled 5'->3' in its own direction. For a reverse-strand
+  // guide that direction is right-to-left across the window above.
+  if (cand.guide.length === GUIDE_LEN) {
+    const head = cand.guide.slice(0, GUIDE_LEN - SEED_LEN);
+    const seed = cand.guide.slice(GUIDE_LEN - SEED_LEN);
+    html += '<div class="duplex" style="margin-top:9px">' +
+      '<span class="lbl">guide 5\'-</span>' +
+      '<span class="b ' + (cand.strand === "+" ? "upper" : "lower") + ' guide">' +
+        head + '<span class="seed">' + seed + '</span></span>' +
+      '<span class="b ' + (cand.strand === "+" ? "upper" : "lower") + ' pam">' + cand.pam + '</span>' +
+      '<span class="lbl">-3\'</span></div>' +
+      '<div class="sub" style="font-size:11.5px">Underlined: the seed, the 10 bases nearest the PAM. ' +
+      (cand.strand === "+"
+        ? 'This guide reads left to right along the upper strand.'
+        : 'This guide reads <strong>right to left</strong> along the lower strand, which is why it looks reversed against the window above.') +
+      '</div>';
+  }
+
+  html += '<div style="margin-top:8px;font-size:12.5px">Strand: <strong>' + strandName + '</strong> &middot; ' +
       'PAM at position <strong>' + (cand.pamStart + 1) + '</strong> &middot; ' +
       'guide length <strong>' + cand.guide.length + '</strong>';
 
@@ -836,7 +1021,7 @@ function moveTo(i, fullUpdate) {
     renderCandidate(cand);
     renderOffTargets(cand);
   }
-  const span = baseSpans[cursor];
+  const span = topSpans[cursor];
   if (span) span.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
